@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Matematika gyakorló — 6. osztály</title>
+  <style>
+    :root{--bg:#f7fbff;--card:#ffffff;--accent:#2563eb;--muted:#6b7280}
+    body{font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial; background:var(--bg); margin:0; padding:24px; color:#111}
+    .wrap{max-width:900px;margin:0 auto}
+    header{display:flex;align-items:center;gap:16px}
+    h1{margin:0;font-size:1.4rem}
+    .controls{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+    select,input[type=number],button{padding:8px 10px;border-radius:8px;border:1px solid #e5e7eb;background:var(--card)}
+    button{cursor:pointer;border:none;background:var(--accent);color:white}
+    .card{background:var(--card);padding:16px;border-radius:12px;box-shadow:0 6px 18px rgba(16,24,40,0.06);margin-bottom:12px}
+    .question{font-size:1.15rem;margin:8px 0}
+    .choices{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+    .choice{display:flex;align-items:center;gap:8px}
+    .result{margin-top:12px;padding:10px;border-radius:8px}
+    .correct{background:#ecfdf5;color:#065f46}
+    .wrong{background:#fff1f2;color:#9f1239}
+    footer{display:flex;justify-content:space-between;align-items:center;margin-top:16px;color:var(--muted)}
+    .small{font-size:0.9rem;color:var(--muted)}
+    .solution{margin-top:10px;padding:10px;background:#f8fafc;border-radius:8px}
+    @media (max-width:520px){.controls{flex-direction:column}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Matematika gyakorló — 6. osztály</h1>
+      <div class="small">Véletlenszerű feladatok, ellenőrzés és megoldás</div>
+    </header>
+
+    <div class="card controls">
+      <label>Feladatok száma: <input id="numQ" type="number" min="1" max="30" value="10" /></label>
+      <label>Feladattípus: 
+        <select id="typeFilter">
+          <option value="all">Mind</option>
+          <option value="arit">Műveletek</option>
+          <option value="tort">Törtek</option>
+          <option value="szoveg">Szöveges</option>
+          <option value="mert">Mértékegység / Százalék</option>
+          <option value="geomb">Geometria</option>
+        </select>
+      </label>
+      <button id="generate">Generálás</button>
+      <button id="reset">Újraindít</button>
+    </div>
+
+    <div id="quiz" aria-live="polite"></div>
+
+    <div class="card" id="controlsBottom">
+      <button id="check">Ellenőrzés</button>
+      <button id="next">Következő (véletlenszerű)</button>
+      <button id="showAll">Megoldások mutatása</button>
+      <div id="score" style="display:inline-block;margin-left:12px"></div>
+    </div>
+
+    <footer>
+      <div class="small">Készítette: Digitális Témahét gyakorló — testreszabható</div>
+      <div class="small">Nyisd meg böngészőben: mentés .html-ként</div>
+    </footer>
+  </div>
+
+  <script>
+    // Feladatbázis: minden feladat objektumként: {type, q, options?, answer, solution}
+    const bank = [
+      {type:'arit', q:'Mennyi 378 + 489 ?', answer:'867', solution:'Egyszerű összeadás: 378+489=867.'},
+      {type:'arit', q:'Mennyi 825 - 397 ?', answer:'428', solution:'825-397=428.'},
+      {type:'arit', q:'Számold ki: 56 × 8 = ?', answer:'448', solution:'56×8=448.'},
+      {type:'arit', q:'Számold ki: 945 ÷ 9 = ?', answer:'105', solution:'945/9=105.'},
+
+      {type:'tort', q:'Egyszerűsítse: 6/8', answer:'3/4', solution:'6/8 osztjuk 2-vel: 3/4.'},
+      {type:'tort', q:'Melyik a nagyobb: 3/5 vagy 2/3?', answer:'2/3', solution:'3/5=0.6, 2/3≈0.666..., tehát 2/3 nagyobb.'},
+      {type:'tort', q:'Add össze: 1/4 + 1/3 = ?', answer:'7/12', solution:'Közös nevező 12: 3/12+4/12=7/12.'},
+
+      {type:'mert', q:'Milyen hosszú centiméterben 3,5 m?', answer:'350', solution:'1 m = 100 cm → 3,5 m = 350 cm.'},
+      {type:'mert', q:'Mennyi a 20%-a 450-nak?', answer:'90', solution:'450×0.2=90.'},
+      {type:'mert', q:'Ha 60 perc hány óra? (tizedes alakban)', answer:'1', solution:'60 perc = 1 óra.'},
+
+      {type:'szoveg', q:'Egy könyv ára 2400 Ft. 3 diák egyenként mennyi pénzt fizet, ha közösen veszik meg és egyenlően osztoznak?', answer:'800', solution:'2400/3=800 Ft.'},
+      {type:'szoveg', q:'A rajzon egy téglalap oldalai 6 cm és 9 cm. Mennyi a kerülete?', answer:'30', solution:'Kerület = 2*(6+9)=30 cm.'},
+
+      {type:'geomb', q:'Egy négyzet területe 49 cm². Mennyi az oldala (cm)?', answer:'7', solution:'Oldal = sqrt(49)=7 cm.'},
+      {type:'geomb', q:'Mekkora szöget zár be egy derékszög a másik két szöggel (összegük)?', answer:'180', solution:'Háromszög szögeinek összege 180°.'},
+
+      // több variáció — generátorok:
+    ];
+
+    // Generáljunk még véletlenszerű feladatokat a bank alapján és néhány generált feladatot
+    function genRandomArithmetic(){
+      const a = Math.floor(Math.random()*900)+50; // 50-949
+      const b = Math.floor(Math.random()*90)+5; // 5-94
+      const op = ['+','-','×','÷'][Math.floor(Math.random()*4)];
+      let q, ans, sol;
+      if(op==='+'){ q=`Mennyi ${a} + ${b} ?`; ans=String(a+b); sol=`${a}+${b}=${a+b}.` }
+      if(op==='-'){ q=`Mennyi ${a} - ${b} ?`; ans=String(a-b); sol=`${a}-${b}=${a-b}.` }
+      if(op==='×'){ q=`Mennyi ${a} × ${b} ?`; ans=String(a*b); sol=`${a}×${b}=${a*b}.` }
+      if(op==='÷'){ const prod=a*b; q=`Mennyi ${prod} ÷ ${b} ?`; ans=String(prod/b); sol=`${prod}÷${b}=${prod/b}.` }
+      return {type:'arit', q, answer:ans, solution:sol};
+    }
+
+    function genRandomFraction(){
+      const a = Math.floor(Math.random()*7)+1; //1-7
+      const b = Math.floor(Math.random()*8)+2; //2-9
+      // egyszerűsítés kérdés
+      const q=`Egyszerűsítse: ${a*b}/${b*b}`;
+      const ans=`${a}/${b}`;
+      const sol=`${a*b}/${b*b} = ${a}/${b} (osztottuk ${b}-vel).`;
+      return {type:'tort', q, answer:ans, solution:sol};
+    }
+
+    // összerakjuk a kérdéssort
+    let currentQuestions = [];
+    let userAnswers = [];
+
+    function pickQuestions(n, filter){
+      const pool = bank.filter(x=> filter==='all' || x.type===filter);
+      const result = [];
+      while(result.length < n){
+        const useGen = Math.random()<0.35; // néha generált
+        let candidate = null;
+        if(useGen && filter!=='mert' && filter!=='geomb' && filter!=='szoveg') candidate = genRandomArithmetic();
+        else if(useGen && filter==='tort') candidate = genRandomFraction();
+        else {
+          const idx = Math.floor(Math.random()*pool.length);
+          candidate = pool[idx];
+        }
+        // clone és push
+        if(candidate) result.push(JSON.parse(JSON.stringify(candidate)));
+        if(pool.length===0) break;
+      }
+      return result;
+    }
+
+    function renderQuiz(){
+      const container = document.getElementById('quiz');
+      container.innerHTML='';
+      currentQuestions.forEach((qObj,i)=>{
+        const card = document.createElement('div'); card.className='card';
+        const qel = document.createElement('div'); qel.className='question'; qel.textContent = `${i+1}. ${qObj.q}`;
+        card.appendChild(qel);
+
+        // válaszmező — egyszerű input
+        const input = document.createElement('input'); input.type='text'; input.dataset.idx=i; input.value = userAnswers[i] || '';
+        input.style.padding='8px'; input.style.width='100%'; input.style.boxSizing='border-box';
+        card.appendChild(input);
+
+        // megoldás doboz (kezdetben rejtve)
+        const sol = document.createElement('div'); sol.className='solution'; sol.style.display='none'; sol.textContent = `Megoldás: ${qObj.solution}`;
+        card.appendChild(sol);
+
+        container.appendChild(card);
+      });
+    }
+
+    document.getElementById('generate').addEventListener('click', ()=>{
+      const n = Number(document.getElementById('numQ').value) || 5;
+      const filter = document.getElementById('typeFilter').value;
+      currentQuestions = pickQuestions(n, filter);
+      userAnswers = new Array(currentQuestions.length).fill('');
+      renderQuiz();
+      document.getElementById('score').textContent='';
+    });
+
+    document.getElementById('reset').addEventListener('click', ()=>{
+      currentQuestions = [];
+      userAnswers = [];
+      document.getElementById('quiz').innerHTML='';
+      document.getElementById('score').textContent='';
+    });
+
+    document.getElementById('quiz').addEventListener('input', (e)=>{
+      const t = e.target; if(t.tagName!=='INPUT') return;
+      const idx = Number(t.dataset.idx);
+      userAnswers[idx] = t.value.trim();
+    });
+
+    document.getElementById('check').addEventListener('click', ()=>{
+      if(currentQuestions.length===0) return alert('Előbb generálj feladatokat!');
+      let correct=0;
+      const cards = document.querySelectorAll('#quiz .card');
+      currentQuestions.forEach((q,i)=>{
+        const user = (userAnswers[i]||'').toLowerCase().replace(/\s+/g,'');
+        const right = String(q.answer).toLowerCase().replace(/\s+/g,'');
+        const card = cards[i];
+        // show result
+        const existing = card.querySelector('.result'); if(existing) existing.remove();
+        const res = document.createElement('div'); res.className='result';
+        if(user === right){ res.classList.add('correct'); res.textContent='Helyes!'; correct++; }
+        else { res.classList.add('wrong'); res.textContent=`Helytelen — helyes: ${q.answer}`; }
+        card.appendChild(res);
+      });
+      const pct = Math.round((correct/currentQuestions.length)*100);
+      document.getElementById('score').textContent = `Pont: ${correct}/${currentQuestions.length} (${pct}%)`;
+    });
+
+    document.getElementById('next').addEventListener('click', ()=>{
+      // cserélj ki egy véletlenszerű feladatot
+      if(currentQuestions.length===0) return alert('Előbb generálj feladatokat!');
+      const idx = Math.floor(Math.random()*currentQuestions.length);
+      const filter = document.getElementById('typeFilter').value;
+      // új kérdés
+      let newQ = null;
+      if(Math.random()<0.5) newQ = genRandomArithmetic();
+      else if(Math.random()<0.8) newQ = genRandomFraction();
+      else { const pool = bank.filter(x=> filter==='all' || x.type===filter); newQ = pool[Math.floor(Math.random()*pool.length)]; }
+      currentQuestions[idx] = JSON.parse(JSON.stringify(newQ));
+      userAnswers[idx] = '';
+      renderQuiz();
+    });
+
+    document.getElementById('showAll').addEventListener('click', ()=>{
+      document.querySelectorAll('#quiz .solution').forEach(el=> el.style.display='block');
+    });
+
+    // alapértelmezett generálás
+    document.getElementById('generate').click();
+  </script>
+</body>
+</html>
